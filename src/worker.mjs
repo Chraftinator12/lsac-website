@@ -3,6 +3,6 @@ export default {async fetch(request,env){
  if (!['GET','HEAD'].includes(request.method)) return new Response('Method not allowed',{status:405,headers:{Allow:'GET, HEAD'}});
  const asset = await env.ASSETS.fetch(request);
  const response = new Response(asset.body,asset); for (const [key,val] of Object.entries(headers)) response.headers.set(key,val);
- if (new URL(request.url).pathname==='/' || /\.(html|js|css|json)$/.test(new URL(request.url).pathname)) response.headers.set('Cache-Control','no-store');
+ if (['/','/kaufvertraege/'].includes(new URL(request.url).pathname) || /\.(html|mjs|js|css|json)$/.test(new URL(request.url).pathname)) response.headers.set('Cache-Control','no-store');
  return response;
 }};

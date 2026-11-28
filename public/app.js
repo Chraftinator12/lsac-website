@@ -16,9 +16,14 @@ async function auth(path,body,token){
  const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.msg||data.message||data.error_description||'Anmeldung fehlgeschlagen.');return data;
 }
 async function token(){
- if(!session?.refresh_token||!session?.access_token)return null;
- if((session.expires_at||0)>Date.now()/1000+70)return session.access_token;
- if(!refreshing)refreshing=auth('token?grant_type=refresh_token',{refresh_token:session.refresh_token}).then(v=>{save(v);return v.access_token}).catch(e=>{save(null);throw Error('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.')}).finally(()=>refreshing=null);
+ const run=async()=>{
+  try{session=JSON.parse(localStorage.getItem(storage)||'null')}catch{}
+  if(!session?.refresh_token||!session?.access_token)return null;
+  if((session.expires_at||0)>Date.now()/1000+70)return session.access_token;
+  try{save(await auth('token?grant_type=refresh_token',{refresh_token:session.refresh_token}));return session.access_token}
+  catch(e){save(null);throw Error('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.')}
+ };
+ if(!refreshing)refreshing=Promise.resolve(navigator.locks?.request?navigator.locks.request(storage+'-refresh',run):run()).finally(()=>refreshing=null);
  return refreshing;
 }
 async function db(path,{method='GET',body,authenticated=true}={}){
