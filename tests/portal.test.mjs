@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {brand} from '../public/brand.js';
+const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const sql=readFileSync(new URL('../sql/lsac.sql',import.meta.url),'utf8');
+test('brand and forms',()=>{assert.equal(brand.company,'lsac');for(const k of brand.goods)assert.ok(html.includes(k));assert.ok(html.includes('name="rp_character_id"'));assert.ok(html.includes('id="public-team"'))});
+test('team and ranks',()=>{assert.ok(app.includes("['team','Team verwalten']"));assert.ok(app.includes("['ranks','Ränge verwalten']"));assert.ok(sql.includes("private.psrp_company_manager('lsac')"));assert.ok(sql.includes('WHERE t.published'));assert.ok(sql.includes('ON DELETE RESTRICT'))});
+test('role isolation',()=>{assert.ok(sql.includes("GRANT EXECUTE ON FUNCTION public.lsac_team(text,jsonb) TO authenticated"));assert.ok(sql.includes('REVOKE ALL ON private.lsac_ranks,private.lsac_team FROM PUBLIC,anon,authenticated'));assert.ok(app.includes('psrp-character/'));});
