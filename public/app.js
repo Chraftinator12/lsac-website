@@ -98,28 +98,8 @@ async function companyManagement(action,character=null){
  return db('rpc/psrp_company_management',{method:'POST',body:{p_company:brand.company,p_action:action,p_character:character}});
 }
 async function loadCompanyAdmin(){
- const el=$('company-admin');if(!el)return;
- if(!companyRole.admin){el.innerHTML='';return}
- try{
-  const d=await companyManagement('list'),current=d.current;
-  const options=(d.candidates||[]).map(c=>'<option value="'+esc(c.id)+'"'+(current?.id===c.id?' selected':'')+'>'+esc(c.name)+' · '+esc(c.account)+'</option>').join('');
-  el.innerHTML='<section class="panel director-admin"><div class="eyebrow">ADMINISTRATION</div><h3>Geschäftsführung verwalten</h3><p>Weise einen genehmigten RP-Charakter als Geschäftsführer zu. Der ausgewählte Charakter erhält Zugriff auf den Mitarbeiterbereich und einen RP-Dienstausweis im Government-Portal.</p>'+
-   '<div class="current-director"><span class="tag">AKTUELLE GESCHÄFTSFÜHRUNG</span><strong>'+esc(current?.name||'Noch nicht besetzt')+'</strong><p>'+esc(current?(current.eligible?'Konto: '+current.account:'Charakter derzeit nicht berechtigt'):'Wähle einen Charakter aus der Liste.')+'</p></div>'+
-   '<form id="director-form"><label>Genehmigter RP-Charakter<select name="character" required><option value="">Bitte auswählen</option>'+options+'</select></label><div class="actions"><button class="button" type="submit">Geschäftsführer zuweisen</button>'+(current?'<button type="button" id="director-revoke" class="button secondary">Zuweisung aufheben</button>':'')+'</div></form><p id="director-msg" role="status"></p><p class="muted">Bei einem Wechsel verliert der bisherige Geschäftsführer die zugehörige Berechtigung und sein Ausweis wird gesperrt. Technische Administratorrechte bleiben erhalten.</p></section>';
-  $('director-form').addEventListener('submit',async e=>{
-   e.preventDefault();const id=e.target.elements.character.value;
-   if(current&&current.id!==id&&!confirm('Geschäftsführer wechseln und den bisherigen Dienstausweis sperren?'))return;
-   busy(e.submitter,true);
-   try{await companyManagement('assign',id);await account();message('director-msg','Geschäftsführer zugewiesen. Der RP-Dienstausweis wurde angelegt.');}
-   catch(err){message('director-msg',err.message,true)}finally{busy(e.submitter,false)}
-  });
-  $('director-revoke')?.addEventListener('click',async e=>{
-   if(!confirm('Geschäftsführer abberufen und dessen RP-Dienstausweis sperren?'))return;
-   const b=e.currentTarget;busy(b,true);
-   try{await companyManagement('revoke');await account();message('director-msg','Zuweisung aufgehoben. Der bisherige Ausweis ist gesperrt.')}
-   catch(err){message('director-msg',err.message,true)}finally{busy(b,false)}
-  });
- }catch(err){el.innerHTML='<div class="panel"><h3>Geschäftsführung verwalten</h3><p class="error">'+esc(err.message)+'</p></div>'}
+  const el=$('company-admin');if(!el)return;
+  el.innerHTML=companyRole.admin?'<div class="panel"><h3>Geschäftsführung</h3><p>Die Ernennung und Abberufung erfolgt zentral im Government Portal.</p><a class="button" href="https://government.pacificsights.net/#manage/companies">Unternehmensverwaltung öffnen</a></div>':'';
 }
 $('refresh-characters').addEventListener('click',async()=>{if(!session){location.hash='konto';message('account-msg','Bitte zuerst anmelden.');return}try{characters=await db('rpc/psrp_my_characters',{method:'POST',body:{}});fillCharacterOptions();message('request-msg',characters.length?'Charaktere aktualisiert.':'Kein genehmigter RP-Charakter. Bitte zuerst die Immigration abschließen.',!characters.length)}catch(err){message('request-msg',err.message,true)}});
 loadPublicTeam();account();
@@ -169,12 +149,12 @@ async function loadCompanyContracts(){
 
 async function loadPublicTeam(){
  const el=$('public-team');if(!el)return;
- try{const list=await db('rpc/lsac_public_team',{method:'POST',body:{},authenticated:false});el.innerHTML=list.length?list.map(t=>'<article class="service-card"><div class="eyebrow">'+esc(t.rank)+'</div><h3>'+esc(t.name)+'</h3><p>'+esc(t.description)+'</p>'+(t.contact?'<p class="team-contact"><b>RP-Kontakt:</b> '+esc(t.contact)+'</p>':'')+'</article>').join(''):'<p>Noch keine öffentlichen Teammitglieder eingetragen.</p>'}
+ try{const list=await db('rpc/psrp_company_public_team',{method:'POST',body:{p_company:brand.company},authenticated:false});el.innerHTML=list.length?list.map(t=>'<article class="service-card"><div class="eyebrow">'+esc(t.rank)+'</div><h3>'+esc(t.name)+'</h3><p>'+esc(t.description)+'</p>'+(t.contact?'<p class="team-contact"><b>RP-Kontakt:</b> '+esc(t.contact)+'</p>':'')+'</article>').join(''):'<p>Noch keine öffentlichen Teammitglieder eingetragen.</p>'}
  catch(e){el.innerHTML='<p>Das Teamverzeichnis ist gerade nicht verfügbar.</p>'}
 }
-async function teamRPC(action,data={}){return db('rpc/lsac_team',{method:'POST',body:{p_action:action,p_data:data}})}
+async function teamRPC(action,data={}){return db('rpc/psrp_company_team',{method:'POST',body:{p_company:brand.company,p_action:action,p_data:data,p_character:activeRP||null}})}
 function rankForm(r={}){
- return '<form class="rank-form" data-id="'+esc(r.id||'')+'"><div class="form-grid"><label>Rangbezeichnung<input name="name" maxlength="80" required value="'+esc(r.name||'')+'"></label><label>Reihenfolge (kleinere Zahl zuerst)<input name="sort_order" type="number" min="0" max="10000" required value="'+esc(r.sort_order??100)+'"></label></div><button class="button secondary" type="submit">'+(r.id?'Rang speichern':'Rang erstellen')+'</button>'+(r.id?' <button type="button" class="button secondary" data-delete-rank="'+esc(r.id)+'">Rang entfernen</button>':'')+'</form>';
+ return '<form class="rank-form" data-id="'+esc(r.id||'')+'"><div class="form-grid"><label>Rangbezeichnung<input name="name" maxlength="80" required value="'+esc(r.name||'')+'"></label><label>Reihenfolge (kleinere Zahl zuerst)<input name="sort_order" type="number" min="0" max="10000" required value="'+esc(r.sort_order??100)+'"></label></div><div class="form-grid"><label>Planstellen<input name="slots" type="number" min="1" max="100" required value="'+esc(r.slots??1)+'"></label><label><input type="checkbox" name="leadership" '+(r.leadership?'checked':'')+'> Führungsposition</label><label><input type="checkbox" name="published" '+(r.published?'checked':'')+'> Offene Führungsstelle im Government Portal veröffentlichen</label></div><button class="button secondary" type="submit">'+(r.id?'Rang speichern':'Rang erstellen')+'</button>'+(r.id?' <button type="button" class="button secondary" data-delete-rank="'+esc(r.id)+'">Rang entfernen</button>':'')+'</form>';
 }
 function teamForm(d,t={}){
  const opts=d.candidates.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===t.character_id?' selected':'')+'>'+esc(c.name)+'</option>').join('');
@@ -187,14 +167,15 @@ async function loadTeamAdmin(tab){
  try{
  const d=await teamRPC('list');
  if(tab==='ranks'){
- el.innerHTML='<div class="panel"><div class="eyebrow">PERSONAL & LEITUNG</div><h3>Ränge verwalten ('+d.ranks.length+')</h3><p>Definiere eigene Rangbezeichnungen und die Sortierung. Ränge sind organisatorisch und erteilen keine Portalrechte.</p>'+rankForm()+'</div><div class="panel">'+(d.ranks.length?d.ranks.map(r=>'<details><summary>'+esc(r.name)+' · Position '+esc(r.sort_order)+'</summary>'+rankForm(r)+'</details>').join(''):'<p>Noch keine Ränge angelegt.</p>')+'</div>';
+ el.innerHTML='<div class="panel"><div class="eyebrow">PERSONAL & LEITUNG</div><h3>Ränge verwalten ('+d.ranks.length+')</h3><p>Definiere eigene Ränge, Reihenfolge und Planstellen. Offene Führungsstellen kannst du freiwillig veröffentlichen. Ränge sind organisatorisch und erteilen keine Portalrechte. Die Geschäftsführung wird ausschließlich im Government Portal ernannt.</p>'+rankForm()+'</div><div class="panel">'+(d.ranks.length?d.ranks.map(r=>'<details><summary>'+esc(r.name)+' · Position '+esc(r.sort_order)+' · '+(r.leadership?'Führung':'Rang')+' · '+(r.published?'Öffentlich':'Intern')+'</summary>'+rankForm(r)+'</details>').join(''):'<p>Noch keine Ränge angelegt.</p>')+'</div>';
  }else{
  el.innerHTML='<div class="panel"><div class="eyebrow">PERSONAL & LEITUNG</div><h3>Team verwalten ('+d.team.length+')</h3><p>Hinterlege genehmigte Charaktere, ihren Rang, ihre Aufgaben und RP-Kontakt. Veröffentlichungen sind freiwillig. Mitarbeitern werden durch einen Team-Eintrag keine Portalrechte erteilt.</p>'+(d.ranks.length?teamForm(d):'<p>Lege zuerst im Tab „Ränge verwalten“ mindestens einen Rang an.</p>')+'</div><div class="panel">'+(d.team.length?d.team.map(t=>'<details><summary>'+esc(t.name)+' · '+esc(d.ranks.find(r=>r.id===t.rank_id)?.name)+' · '+(t.published?'Öffentlich':'Intern')+'</summary>'+teamForm(d,t)+'</details>').join(''):'<p>Noch keine Mitarbeiter eingetragen.</p>')+'</div>';
  }
  const save=async(action,data,b)=>{busy(b,true);try{await teamRPC(action,data);await loadTeamAdmin(tab);await loadPublicTeam();message('account-msg','Änderung gespeichert.')}catch(e){message('account-msg',e.message,true)}finally{busy(b,false)}};
- el.querySelectorAll('.rank-form').forEach(f=>f.onsubmit=e=>{e.preventDefault();save('save_rank',{...Object.fromEntries(new FormData(f)),id:f.dataset.id},e.submitter)});
+ el.querySelectorAll('.rank-form').forEach(f=>f.onsubmit=e=>{e.preventDefault();save('save_rank',{...Object.fromEntries(new FormData(f)),id:f.dataset.id,leadership:f.elements.leadership.checked,published:f.elements.published.checked},e.submitter)});
  el.querySelectorAll('.team-form').forEach(f=>f.onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(f));data.character_id=f.dataset.character||data.character_id;data.published=f.elements.published.checked;save('save_team',data,e.submitter)});
  el.querySelectorAll('[data-delete-rank]').forEach(b=>b.onclick=()=>{if(confirm('Diesen Rang entfernen?'))save('delete_rank',{id:b.dataset.deleteRank},b)});
  el.querySelectorAll('[data-delete-team]').forEach(b=>b.onclick=()=>{if(confirm('Team-Eintrag entfernen? Der Arbeitsvertrag und Portalzugriff bleiben unverändert.'))save('delete_team',{character_id:b.dataset.deleteTeam},b)});
  }catch(e){el.innerHTML='<div class="panel"><p class="error">'+esc(e.message)+'</p></div>'}
 }
+
