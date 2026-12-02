@@ -1,10 +1,11 @@
+import {vehicleDocumentType,vehicleDocument,vehicleDocumentCanvas} from './vehicle-documents.mjs?v=20261202a';
 import {offices,newOffices,pilotClasses,statusLabels,kindLabels,officeFrom,centralLink,brandAsset} from './config.mjs';
 import {isSalesCompany,canCreateSale,saleAccess} from './sale-access.mjs';
 const office=officeFrom(location.hostname,location.search),brand=offices[office],gov='https://government.pacificsights.net/';
 const company=false; // The existing website owns company management; this page is sales only.let orgData=null,publicTeam=null,publicVacancy=null;
 const root=document.getElementById('app'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const url='https://hdjektqzwptbgktncygs.supabase.co',key='sb_publishable_R3d4bz4FQTMun8xmNaskZw_foKC2STJ',sessionKey='ps-company-session-'+office,characterKey='psrp-active-'+office;
-let session=null,chars=[],character='',ctx=null,mine=null,tab='sales',internalSubjects=[],lookup=null,staffCases=[],requests=[],staffChars=[],messages={},error='',loading=false,epoch=0;
+let session=null,chars=[],character='',ctx=null,mine=null,tab=new URLSearchParams(location.search).get('tab')||'sales',internalSubjects=[],lookup=null,staffCases=[],requests=[],staffChars=[],messages={},error='',loading=false,epoch=0;
 try{session=JSON.parse(localStorage.getItem(sessionKey)||'null');character=sessionStorage.getItem(characterKey)||''}catch{}
 document.documentElement.dataset.office=office;document.title=brand.name+' | Pacific Sights';document.querySelector('#favicon').href=brandAsset(office,'favicon');document.querySelector('#favicon').type='image/webp';
 try{document.documentElement.dataset.theme=localStorage.getItem('psrp-eco-theme')|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}
@@ -60,7 +61,7 @@ function publicCompany(){
  return section('Unternehmensleitung & Team','Die Geschäftsführung entscheidet, welche Teammitglieder und weiteren Führungspositionen sichtbar sind.')+card('Geschäftsführer',publicVacancy?.director_occupied?'<p>Besetzt</p>':'<p>Noch nicht besetzt. Ernennung erfolgt durch das Government.</p>')+(publicVacancy?.vacancies||[]).map(v=>card(v.name,'<p>'+esc(v.open)+' offene Stellen</p>')).join('')+'<div class="grid">'+publicTeam.map(t=>card(t.name,details([['Rang',t.rank],['Aufgaben',t.description],['RP-Kontakt',t.contact]]))).join('')+'</div>';
 }
 function toast(t,isError=false){const e=document.createElement('div');e.className='toast';e.setAttribute('role',isError?'alert':'status');e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),5000)}
-function navItems(){return [['sales','Kaufverträge']]}
+function navItems(){return [['sales','Kaufverträge'],['rentals','Fahrzeugvermietung']]}
 function publicDirectory(){
  return section('Verbundene Portale','Alle Dienste arbeiten mit demselben Pacific-Sights-Konto und deinen genehmigten RP-Charakteren.')+'<div class="grid">'+newOffices.map(id=>{const b=offices[id];return '<article class="card office-card"><img src="'+brandAsset(id,'logo')+'" alt=""><h3>'+esc(b.name)+'</h3><p>'+esc(b.description)+'</p>'+link('Zum Portal',centralLink(id))+'</article>'}).join('')+'</div>';
 }
@@ -98,7 +99,7 @@ function insurance(){
  const av=assets('vehicle').filter(a=>!(mine.policies||[]).some(p=>p.asset_id===a.id&&(p.valid||p.status==='pending_payment')));
  h+=card('Versicherung abschließen',av.length&&ctx.tariffs.some(t=>t.enabled)?form('policy_create',select('asset_id','Eigenes verifiziertes Fahrzeug',av.map(a=>[a.id,a.title+' · '+a.mark]))+select('tariff','Tarif',ctx.tariffs.filter(t=>t.enabled).map(t=>[t.code,t.title+' · '+cash(t.premium)+' / '+t.duration_days+' Tage']))+signature(),'Versicherung verbindlich beantragen'):empty('Kein versicherbares Fahrzeug oder kein aktiver Tarif. Nachweise kannst du beim SADMV einreichen.'));
  }else h+=card('Versicherung abschließen',link('Zu SACI',centralLink('insurance'),'primary'));
- return h+(mine.policies.length?mine.policies.map(p=>card(p.title,badge(p.valid?'active':p.status,p.valid)+details([['Policenummer',p.reference],['Fahrzeug',assetBy(p.asset_id)?.title||'Historischer Besitz'],['Beitrag',cash(p.premium)],['Gültig ab',date(p.starts_at)],['Gültig bis',date(p.ends_at)],['Ingame-Zahlung',p.payment_ref||(p.premium===0?'Kein Beitrag erforderlich':'Ausstehend')]])+(['active','pending_payment'].includes(p.status)&&office==='insurance'?form('policy_cancel',chk('consent','Versicherung beenden. Ohne gültige Deckung ist die Zulassung nicht gültig.'),'Versicherung beenden',{id:p.id}):''))).join(''):empty('Noch keine Versicherungen.'));
+ return h+(mine.policies.length?mine.policies.map(p=>card(p.title,badge(p.valid?'active':p.status,p.valid)+details([['Policenummer',p.reference],['Fahrzeug',assetBy(p.asset_id)?.title||'Historischer Besitz'],['Beitrag',cash(p.premium)],['Gültig ab',date(p.starts_at)],['Gültig bis',date(p.ends_at)],['Ingame-Zahlung',p.payment_ref||(p.premium===0?'Kein Beitrag erforderlich':'Ausstehend')]])+(['active','pending_payment'].includes(p.status)&&office==='insurance'?form('policy_cancel',chk('consent','Versicherung beenden. Ohne gültige Deckung ist die Zulassung nicht gültig.'),'Versicherung beenden',{id:p.id}):''))).join(''):empty('Noch keine Versicherungen.'))+vehicleDocumentsFor('insurance');
 }
 function registration(){
  let h=section('Fahrzeugzulassung','Du stellst den Antrag selbst. Das System prüft nachgewiesenes Eigentum, Kennzeichen und aktive Versicherung.');
@@ -106,7 +107,7 @@ function registration(){
  const eligible=assets('vehicle').filter(a=>!mine.registrations.some(r=>r.asset_id===a.id&&['active','suspended'].includes(r.status)));
  h+=card('Zulassung beantragen',eligible.length?form('vehicle_register',select('asset_id','Fahrzeug',eligible.map(a=>[a.id,a.title+' · '+a.mark]))+chk('consent','Ich beantrage die Zulassung dieses Fahrzeugs.'),'Zulassung beantragen'):empty('Kein zulassungsfähiger Besitz oder Fahrzeug bereits zugelassen.'))+card('Bestehendes Ingame-Fahrzeug',form('case_submit',caseFields({service:'vehicle_proof'}),'Nachweis zur Prüfung einreichen',{service:'vehicle_proof'}));
  }else h+=card('SADMV',link('Fahrzeug anmelden',centralLink('sadmv'),'primary'));
- return h+(mine.registrations.length?mine.registrations.map(r=>card(kindLabels[r.kind]+' · '+r.mark,badge(r.status,r.valid)+details([['Zulassungsnummer',r.reference],['Aktueller Status',r.valid?'Gültig':'Nicht gültig; Versicherung oder Status prüfen'],['Ausgestellt',date(r.issued_at)],['Begründung',r.reason]]))).join(''):empty('Keine Zulassungen.'));
+ return h+(mine.registrations.length?mine.registrations.map(r=>card(kindLabels[r.kind]+' · '+r.mark,badge(r.status,r.valid)+details([['Zulassungsnummer',r.reference],['Aktueller Status',r.valid?'Gültig':'Nicht gültig; Versicherung oder Status prüfen'],['Ausgestellt',date(r.issued_at)],['Begründung',r.reason]]))).join(''):empty('Keine Zulassungen.'))+vehicleDocumentsFor('registration');
 }
 function aviation(){return section('Luftfahrtverwaltung','Flugprüfungen finden im RP statt. Die Behörde entscheidet über bestandene Klassen und den Nachweis von Luftfahrzeugen.')+'<div class="grid">'+['aircraft_proof','aircraft_registration','pilot_license'].map(k=>{const s=ctx.services.find(x=>x.service===k);return s?card(s.title,form('case_submit',caseFields(s),'Antrag einreichen',{service:k})):''}).join('')+'</div>'}
 function assetsPage(){return section('Mein registrierter Besitz','Besitz entsteht erst nach Kaufabschluss oder behördlich bestätigtem Ingame-Nachweis.')+ (mine.assets.length?mine.assets.map(a=>card(a.title,details([['Art',kindLabels[a.kind]],['Register-ID',a.reference],['Ingame-ID',a.identifier],['Kennzeichen',a.mark],['Nachweis',a.proof],['Erstellt',date(a.created_at)]])+(a.kind==='vehicle'?link('Versicherung',centralLink('insurance'))+' '+link('Zulassung',centralLink('sadmv')):a.kind==='property'?link('Grundbuch',centralLink('salr')):link('Luftfahrt',centralLink('saaa'))))).join(''):empty('Noch kein verifizierter Besitz.'))}
@@ -145,13 +146,60 @@ function tariffs(){return section('Tarifverwaltung','Kostenpflichtige Tarife ben
 function taxSettings(){return section('IC-Steuerfreigabe',ctx.tax_ready?'Steuersätze sind freigegeben.':'Steuersätze sind derzeit Entwurf.')+card('Rechtsgrundlage dokumentieren',form('tax_settings',select('effective','Status',[['true','IC freigeben'],['false','Deaktivieren']])+field('approval_reference','Gesetz / IC-Beschluss / Referenz','text','','required maxlength="200"')+chk('consent','Ich bestätige die dokumentierte Entscheidung.'),'Status speichern'))}
 function bank(){return section('Maze Bank','Kontostände, Überweisungen und Bargeld bleiben vollständig im Spiel. Die optionale Kontoanfrage erzeugt noch kein Bankkonto.')+card('Ingame-Kontoanfrage',mine.bank?details([['Antragsstatus',statusLabels[mine.bank.status]],['Game-Referenz',mine.bank.game_reference],['Anfrage',date(mine.bank.created_at)]]) : form('bank_request',chk('consent','Ich möchte die Eröffnung eines Kontos im FiveM-Server beantragen. Es wird kein echtes oder fiktives Guthaben gutgeschrieben.'),'Kontoanfrage vormerken'))}
 function documentPairs(d){
+ const typed=vehicleDocument(d);if(typed)return typed.groups.flatMap(([,pairs])=>pairs);
  if(d.source_kind==='sale'&&d.details.seller_name){const s=d.details;return [['Vertragsnummer',s.reference],['Verkäufer',s.seller_name],['Käufer',s.buyer_name],['Objekt',s.title],['Ingame-ID',s.identifier],['Kennzeichen',s.mark],['Kaufpreis',cash(s.price)],['Absprachen',s.terms],['Verkäufer unterschrieben',date(s.seller_signed_at)],['Käufer unterschrieben',s.buyer_signed_at?date(s.buyer_signed_at):'Ausstehend'],['Zahlungsnachweis',s.paid_ref],['Status',statusLabels[s.status]]]}
  const x=d.details,a=x.asset||x;
  return [['Dokumentnummer',d.reference],['Vorgangsnummer',x.reference||x.reference_case],['Inhaber',x.holder||ctx.character],['Objekt',a.vehicle||a.asset_title||a.title],['Ingame-ID',a.identifier],['Kennzeichen',a.mark],['Klassen',x.classes?.join(', ')],['Entscheidung',x.decision],['Ausstellender Mitarbeiter',x.officer],['Kaufvertrag',typeof x.contract==='string'?x.contract:undefined],['Tarif',x.title&&x.tariff?x.title:undefined],['Beitrag',x.premium!==undefined?cash(x.premium):undefined],['Gültig von',x.starts_at?date(x.starts_at):undefined],['Gültig bis',x.ends_at?date(x.ends_at):undefined],['Ingame-Zahlungsreferenz',x.payment_ref],['Steuerart',x.tax_kind],['Zeitraum',x.period],['Bemessung',x.basis!==undefined?cash(x.basis):undefined],['Steuerbetrag',x.amount!==undefined?cash(x.amount):undefined],['Zahlungsstatus',x.payment_state],['Erstellt',date(d.issued_at)],['Hinweis','RP-Dokument · Status immer live im Portal prüfen']];
 }
-function docHTML(d){const b=offices[d.office]||brand;const photo=d.details.photo&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.details.photo)?'<img class="doc-photo" src="'+esc(d.details.photo)+'" alt="RP-Passbild">':'';return '<div class="doc-preview"><div class="doc-head"><img class="logo" src="'+brandAsset(d.office in offices?d.office:office,'logo')+'" alt=""><div><small>STATE OF SAN ANDREAS · PACIFIC SIGHTS ROLEPLAY</small><h3>'+esc(b.name)+'</h3><h2>'+esc(d.title)+'</h2></div></div>'+photo+details(documentPairs(d))+(d.details.classes?'<div class="notice"><strong>Rückseite · Lizenzeinträge</strong>'+details([['Berechtigte Klassen',d.details.classes.join(', ')],['Geltung','Nur im FiveM Roleplay; Status im Portal prüfen']])+'</div>':'')+'<p><small>Fiktives Ingame-Dokument. © Pacific Sights Roleplay</small></p></div>'}
+function docHTML(d){if(vehicleDocumentType(d))return vehiclePreview(d,false);const b=offices[d.office]||brand;const photo=d.details.photo&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.details.photo)?'<img class="doc-photo" src="'+esc(d.details.photo)+'" alt="RP-Passbild">':'';return '<div class="doc-preview"><div class="doc-head"><img class="logo" src="'+brandAsset(d.office in offices?d.office:office,'logo')+'" alt=""><div><small>STATE OF SAN ANDREAS · PACIFIC SIGHTS ROLEPLAY</small><h3>'+esc(b.name)+'</h3><h2>'+esc(d.title)+'</h2></div></div>'+photo+details(documentPairs(d))+(d.details.classes?'<div class="notice"><strong>Rückseite · Lizenzeinträge</strong>'+details([['Berechtigte Klassen',d.details.classes.join(', ')],['Geltung','Nur im FiveM Roleplay; Status im Portal prüfen']])+'</div>':'')+'<p><small>Fiktives Ingame-Dokument. © Pacific Sights Roleplay</small></p></div>'}
+function vehiclePreview(d,withActions=true){
+ const spec=vehicleDocument(d);
+ if(!spec)return '';
+ return '<div class="vehicle-paper"><p class="muted">Ausstellungsstand · Gültigkeit im Portal prüfen</p><img data-vehicle-document="'+esc(d.id)+'" alt="'+esc(spec.header)+'" hidden><p data-vehicle-fallback="'+esc(d.id)+'" role="status">Dokumentbild wird erstellt …</p>'+(withActions?'<div class="actions">'+btn('Als Bild speichern','data-export="'+esc(d.id)+'"','ghost')+btn('Drucken / PDF','data-print="'+esc(d.id)+'"','ghost')+'</div>':'')+'</div>';
+}
+async function showVehicleImages(){
+ for(const img of root.querySelectorAll('[data-vehicle-document]')){
+  const d=(mine?.documents||[]).find(x=>x.id===img.dataset.vehicleDocument),fallback=img.nextElementSibling;
+  if(!d)continue;
+  try{const cv=await vehicleDocumentCanvas(d);if(img.isConnected&&cv){img.src=cv.toDataURL('image/png');img.hidden=false;fallback.hidden=true}}
+  catch{if(img.isConnected)fallback.textContent='Dokumentbild konnte nicht erstellt werden. Erneut aktualisieren.'}
+ }
+}
+function vehicleDocumentsFor(type){return (mine?.documents||[]).filter(d=>vehicleDocumentType(d)===type).map(d=>card(d.title+' · '+d.reference,vehiclePreview(d))).join('')}
+async function downloadVehicle(d){
+ const cv=await vehicleDocumentCanvas(d);if(!cv)throw Error('Dokument nicht verfügbar.');
+ const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=d.reference.replace(/[^a-zA-Z0-9_-]/g,'_')+'.png';a.click();
+}
+
 function documents(){return section('Meine Dokumente','Kaufverträge, Versicherungspolicen, Zulassungen, Pilotenlizenzen und Bescheide. Ausweise und Arbeitsverträge bleiben ebenfalls im Government Portal.')+card('Weitere Dokumente',link('Personalausweise & Dienstausweise',gov+'#my-documents')+' '+link('Arbeitsverträge',gov+'#employment-contracts'))+(mine.documents.length?mine.documents.map(d=>'<details class="card record"><summary>'+esc(d.title)+' · '+esc(date(d.issued_at))+'</summary>'+docHTML(d)+'<div class="actions">'+btn('Drucken / PDF','data-print="'+d.id+'"','ghost')+btn('Als Bild speichern','data-export="'+d.id+'"','ghost')+'</div></details>').join(''):empty('Keine zusätzlichen Dokumente.'))}
-function content(){switch(tab){case 'services':return services();case 'sales':return sales();case 'insurance':return insurance();case 'registration':return registration();case 'aviation':return aviation();case 'assets':return assetsPage();case 'lookup':return lookupPage();case 'post':return post();case 'staff':return staff();case 'team':return team();case 'company-ranks':return organizationRanks();case 'company-team':return organizationTeam();case 'tariffs':return tariffs();case 'tax-settings':return taxSettings();case 'bank':return bank();case 'documents':return documents();default:return overview()}}
+let rentalData=null,rentalRequest=0;
+async function rentalApi(action,p={}){
+ const chosen=character,access=await token();
+ if(chosen!==character)throw Error('Charakter wurde gewechselt.');
+ return orgRPC('psrp_vehicle_rental',{p_action:action,p:{...p,office,character_id:chosen}},access);
+}
+function rentals(){
+ const data=rentalData;
+ let out=section('Fahrzeugvermietung','Mietanfrage stellen, Vertrag prüfen und persönlich unterzeichnen. Besitz bleibt beim Vermieter. Zahlung und Übergabe erfolgen im RP.');
+ if(!data)return out+empty('Mietregister wird geladen oder ist nicht erreichbar.');
+ const labels={requested:'Anfrage offen',offered:'Unterschrift ausstehend',signed:'Beidseitig unterzeichnet',declined:'Zurückgezogen'};
+ out+=card('Mietfahrzeug anfragen',form('rental_request',field('starts_at','Mietbeginn','datetime-local')+field('ends_at','Mietende','datetime-local')+field('request_note','Fahrzeugwunsch und Abholort','textarea','','required maxlength="1000"'),'Mietanfrage an LSAC übermitteln'));
+ if(office==='lsac'&&data.staff){
+  const av=assets('vehicle').filter(a=>mine.registrations.some(r=>r.asset_id===a.id&&r.valid)&&mine.policies.some(p=>p.asset_id===a.id&&p.valid));
+  out+=section('Offene Kundenanfragen','Nur eigene, zugelassene und bis zum Mietende versicherte Fahrzeuge kannst du anbieten.')+(data.requests.length?data.requests.map(r=>card(r.reference+' · '+r.renter_name,details([['Beginn',date(r.starts_at)],['Ende',date(r.ends_at)],['Wunsch',r.request_note]])+(av.length?form('rental_offer',select('asset_id','Eigenes Mietfahrzeug',av.map(a=>[a.id,a.title+' · '+a.mark]))+field('price','Gesamtmietpreis in RP-Dollar','number','','required min="0" max="1000000000" step="1"')+field('deposit','Kaution in RP-Dollar','number','','required min="0" max="1000000000" step="1"')+field('terms','Mietbedingungen, Abholung, Rückgabe und Schäden','textarea','','required minlength="3" maxlength="3000"')+signature(),'Mietangebot unterzeichnen',{id:r.id}):empty('Kein eigenes zugelassenes und versichertes Mietfahrzeug vorhanden.')))).join(''):empty('Keine offenen Mietanfragen.'));
+ }
+ out+=section('Meine Mietvorgänge');
+ return out+(data.rentals.length?data.rentals.map(r=>{
+  let actions='';
+  if(r.status==='offered'&&r.renter_character===character){actions+=office==='government'?form('rental_sign',signature(),'Mietvertrag verbindlich unterschreiben',{id:r.id}):link('Im Government Portal unterzeichnen',gov+'ecosystem/?office=government&tab=rentals','primary')}
+  if(['offered','requested'].includes(r.status))actions+=form('rental_decline','<p>Die Anfrage bzw. das Angebot wird zurückgezogen.</p>','Ablehnen / Zurückziehen',{id:r.id});
+  const doc=(mine.documents||[]).find(d=>d.source_kind==='rental'&&d.source_id===r.id&&vehicleDocumentType(d));
+  if(doc)actions+=vehiclePreview(doc);
+  return card(r.reference+' · '+(r.vehicle||'Mietanfrage'),badge(labels[r.status]||r.status)+details([['Mieter',r.renter_name],['Vermieter',r.lessor_name],['Kennzeichen',r.mark],['Ingame-ID',r.identifier],['Beginn',date(r.starts_at)],['Ende',date(r.ends_at)],['Fahrzeugwunsch',r.request_note],['Mietpreis',r.price==null?undefined:cash(r.price)],['Kaution',r.deposit==null?undefined:cash(r.deposit)],['Mietbedingungen',r.terms],['Vermieter unterschrieben',r.lessor_signed_at?date(r.lessor_signed_at):undefined],['Mieter unterschrieben',r.renter_signed_at?date(r.renter_signed_at):undefined]])+actions);
+ }).join(''):empty('Noch keine Mietvorgänge.'));
+}
+
+function content(){switch(tab){case 'rentals':return rentals();case 'services':return services();case 'sales':return sales();case 'insurance':return insurance();case 'registration':return registration();case 'aviation':return aviation();case 'assets':return assetsPage();case 'lookup':return lookupPage();case 'post':return post();case 'staff':return staff();case 'team':return team();case 'company-ranks':return organizationRanks();case 'company-team':return organizationTeam();case 'tariffs':return tariffs();case 'tax-settings':return taxSettings();case 'bank':return bank();case 'documents':return documents();default:return overview()}}
 function render(){
  const signed=!!session;
  const nav=navItems();
@@ -161,9 +209,11 @@ function render(){
  '<div class="bar"><label>Aktiver RP-Charakter <select id="character"><option value="">Bitte auswählen</option>'+chars.map(c=>'<option value="'+c.id+'" '+(c.id===character?'selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></label><div class="actions">'+(ctx?badge(ctx.admin?'Administrator (Account)':ctx.staff?'Mitarbeiter (Charakter)':'Bürger'):'')+btn('Aktualisieren','data-refresh="yes"','ghost')+'</div></div>'+
  (!ctx?'<div class="card"><h2>'+esc(loading?'Daten werden geladen …':'RP-Charakter auswählen')+'</h2><p>Ein genehmigtes Immigration-Profil ist erforderlich.</p>'+link('Immigration',gov+'#immigration')+'</div>':'<div class="shell"><aside class="sidebar"><div class="eyebrow">Mein Portal</div>'+nav.map(([k,t])=>btn(t,'data-tab="'+k+'"',k===tab?'active':'')).join('')+'<a href="'+gov+'#portal">Government-Konto</a></aside><div id="workspace">'+content()+'</div></div>'))+
  (company?publicCompany():'')+'</main><footer class="footer"><div class="wrap"><strong>'+esc(brand.name)+'</strong><p>© 2026 Pacific Sights Roleplay · Ausschließlich fiktive FiveM-RP-Daten. Keine echte Behörde, Bank oder Versicherung.</p></div></footer><div class="print-target" id="print-target"></div>';
+ if(ctx&&mine)void showVehicleImages();
 }
 async function loadTab(t){
  tab=t;error='';lookup=t==='lookup'?lookup:null;
+ if(ctx&&t==='rentals'){const g=++rentalRequest,c=character,e=epoch;rentalData=null;render();try{const next=await rentalApi('list');if(g!==rentalRequest||e!==epoch||c!==character||tab!=='rentals')return;rentalData=next}catch(ex){if(g===rentalRequest&&e===epoch&&c===character&&tab==='rentals')error=ex.message;else return}render();return}
  if(ctx&&t==='services'&&ctx.services.some(s=>s.staff_only))internalSubjects=await api('internal_subjects');
  if(ctx&&t==='staff')staffCases=await api('staff_cases');
  if(ctx&&t==='team')staffChars=await api('staff_characters');
@@ -172,7 +222,7 @@ async function loadTab(t){
  render();
 }
 async function refreshState(reset=false){
- const e=++epoch;loading=true;error='';if(reset){ctx=null;mine=null;render()}
+ const e=++epoch;loading=true;error='';if(reset){rentalRequest++;rentalData=null;ctx=null;mine=null;render()}
  try{
   const next=await api('characters');if(e!==epoch)return;chars=next;
   if(!chars.some(c=>c.id===character)){character=chars.length===1?chars[0].id:''}
@@ -188,6 +238,7 @@ async function doSubmit(f){
  if(f.querySelector('[name=classes]'))data.classes=fd.getAll('classes');
  for(const n of ['consent','confirmed','leadership','published'])if(f.querySelector('[name='+n+']'))data[n]=fd.has(n);
  if(action==='login'){saveSession(await auth('token?grant_type=password',{email:data.email,password:data.password}));await refreshState(true);return}
+ if(action.startsWith('rental_')){const c=character;if(action==='rental_request'){for(const k of ['starts_at','ends_at'])data[k]=new Date(data[k]).toISOString()}await rentalApi(action.slice(7),data);if(c!==character)return;toast(action==='rental_sign'?'Mietvertrag unterschrieben. Bilddokument erstellt.':'Mietvorgang gespeichert.');await refreshState();return}
  if(action.startsWith('org_')){await organization(action.slice(4),data);orgData=await organization('list');toast('Änderung gespeichert.');await loadPublicCompany();render();return}
  const v=await api(action,data);
  if(action==='plate_lookup'){lookup=v;render();return}
@@ -195,9 +246,9 @@ async function doSubmit(f){
  if(action==='registration_status'){lookup=null}
  toast(action==='sale_offer'?'Kaufvertrag im Government Portal des Käufers zugestellt.':'Vorgang gespeichert.');await refreshState();
 }
-function showPrint(d){const target=document.getElementById('print-target');target.innerHTML=docHTML(d);window.print()}
+async function showPrint(d){const target=document.getElementById('print-target');if(vehicleDocumentType(d)){const c=character,cv=await vehicleDocumentCanvas(d);if(c!==character||!target.isConnected)return;target.replaceChildren();const img=document.createElement('img');img.className='vehicle-print';img.alt=d.title;img.src=cv.toDataURL('image/png');target.append(img);await img.decode();if(c!==character||!target.isConnected)return;window.print()}else{target.innerHTML=docHTML(d);window.print()}}
 function saleDoc(id){const s=mine.sales.find(s=>s.id===id);return s?{title:'Kaufvertrag',office:s.office,source_kind:'sale',reference:s.reference,details:s,issued_at:s.created_at}:null}
-async function downloadDoc(d){
+async function downloadDoc(d){if(vehicleDocumentType(d))return downloadVehicle(d);
  const b=offices[d.office]||brand,pairs=documentPairs(d),canvas=document.createElement('canvas');canvas.width=1240;
  // Layout all wrapped fields before drawing to avoid clipping long contract clauses.
  const probe=canvas.getContext('2d');probe.font='25px Arial';const lines=[];
@@ -216,13 +267,14 @@ root.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b||b.type==='submit')return;
  try{
   if(b.dataset.theme){const v=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=v;try{localStorage.setItem('psrp-eco-theme',v)}catch{}}
-  else if(b.dataset.logout){saveSession(null);ctx=null;mine=null;chars=[];character='';tab='sales';render()}
+  else if(b.dataset.logout){saveSession(null);rentalRequest++;rentalData=null;ctx=null;mine=null;chars=[];character='';tab='sales';render()}
   else if(b.dataset.refresh)await refreshState();
   else if(b.dataset.tab)await loadTab(b.dataset.tab);
   else if(b.dataset.message){messages[b.dataset.message]=await api('case_messages',{id:b.dataset.message});render()}
-  else if(b.dataset.print){const d=mine.documents.find(x=>x.id===b.dataset.print);if(d)showPrint(d)}
-  else if(b.dataset.saleDoc){const d=saleDoc(b.dataset.saleDoc);if(d)showPrint(d)}
+  else if(b.dataset.print){const d=mine.documents.find(x=>x.id===b.dataset.print);if(d)await showPrint(d)}
+  else if(b.dataset.saleDoc){const d=saleDoc(b.dataset.saleDoc);if(d)await showPrint(d)}
   else if(b.dataset.export){const d=mine.documents.find(x=>x.id===b.dataset.export);if(d)await downloadDoc(d)}
  }catch(ex){toast(ex.message,true)}
 });
 render();if(session)refreshState(true);loadPublicCompany();
+
