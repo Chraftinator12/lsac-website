@@ -4,13 +4,13 @@ export function vehicleDocumentType(d){
  if(d?.source_kind==='rental'&&x.status==='signed'&&x.lessor_signed_at&&x.renter_signed_at)return 'rental';
  if(d?.source_kind==='policy'&&x.starts_at&&x.ends_at)return 'insurance';
  if(d?.source_kind==='registration'&&x.kind==='vehicle')return 'registration';
- if(d?.source_kind==='case'&&x.kind==='vehicle'&&x.identifier&&d.title==='Eigentumsnachweis')return 'title';
+ if(d?.title==='Eigentumsnachweis'&&((d.source_kind==='case'&&x.kind==='vehicle'&&x.identifier)||(d.source_kind==='sale'&&x.asset?.kind==='vehicle'&&x.asset.identifier)))return 'title';
  return null;
 }
 const date=v=>v?new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Berlin'}).format(new Date(v)):'';
 const cash=v=>v==null?'':Number(v).toLocaleString('de-DE')+' RP-$';
 export function vehicleDocument(d){
- const type=vehicleDocumentType(d),x=d.details;
+ const type=vehicleDocumentType(d),raw=d?.details||{},x=type==='title'&&d.source_kind==='sale'?{...raw.asset,contract:raw.contract}:raw;
  if(!type)return null;
  const common=[['Dokumentnummer',d.reference],['Ausgestellt',date(d.issued_at)]];
  const vehicle=[['Fahrzeug / Modell',x.vehicle||x.asset_title||x.title],['Kennzeichen',x.mark],['Ingame-Fahrzeug-ID',x.identifier]];
@@ -23,7 +23,7 @@ export function vehicleDocument(d){
   groups=[['REGISTER', [['Zulassungsnummer',x.reference],['Halter',x.holder],['Zulassungsdatum',date(x.issued_at)]]],['FAHRZEUG',vehicle],['AUSSTELLUNG',common]];
  }else if(type==='title'){
   header='Certificate of Vehicle Ownership';eyebrow='EIGENTUMSNACHWEIS';issuer='San Andreas Department of Motor Vehicles';color='#173f58';accent='#e9b45c';
-  groups=[['REGISTER', [['Register-Referenz',x.reference],['Dokumentinhaber',x.holder],['Charakter-ID des Dokumentinhabers',d.character_id],['Nachweis',x.proof],['Vorgang',x.reference_case]]],['FAHRZEUG',vehicle],['AUSSTELLUNG',common]];
+  groups=[['REGISTER', [['Register-Referenz',x.reference],['Dokumentinhaber',x.holder],['Charakter-ID des Dokumentinhabers',d.character_id],['Nachweis',x.proof],['Vorgang',x.reference_case],['Kaufvertrag',x.contract]]],['FAHRZEUG',vehicle],['AUSSTELLUNG',common]];
  }else{
   header='Motor Vehicle Rental Agreement';eyebrow='FAHRZEUGMIETVERTRAG';issuer='Los Santos Auto Center';color='#272f3a';accent='#f26f71';
   groups=[['VERTRAGSPARTEIEN',[['Mietvertragsnummer',x.reference],['Vermieter',x.lessor_name],['Mieter',x.renter_name]]],['MIETFAHRZEUG',vehicle],
