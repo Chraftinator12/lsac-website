@@ -155,7 +155,7 @@ function docHTML(d){if(vehicleDocumentType(d))return vehiclePreview(d,false);con
 function vehiclePreview(d,withActions=true){
  const spec=vehicleDocument(d);
  if(!spec)return '';
- return '<div class="vehicle-paper"><p class="muted">Ausstellungsstand · Gültigkeit im Portal prüfen</p><img data-vehicle-document="'+esc(d.id)+'" alt="'+esc(spec.header)+'" hidden><p data-vehicle-fallback="'+esc(d.id)+'" role="status">Dokumentbild wird erstellt …</p>'+(withActions?'<div class="actions">'+btn('Als Bild speichern','data-export="'+esc(d.id)+'"','ghost')+btn('Drucken / PDF','data-print="'+esc(d.id)+'"','ghost')+'</div>':'')+'</div>';
+ return '<div class="vehicle-paper"><p class="muted">Ausstellungsstand · Gültigkeit im Portal prüfen</p><img data-vehicle-document="'+esc(d.id)+'" alt="'+esc(spec.header)+'" hidden><p data-vehicle-fallback="'+esc(d.id)+'" role="status">Dokumentbild wird erstellt …</p><details class="vehicle-text"><summary>Dokumentdaten als Text</summary>'+details(spec.groups.flatMap(([,pairs])=>pairs))+'</details>'+(withActions?'<div class="actions">'+btn('Als Bild speichern','data-export="'+esc(d.id)+'"','ghost')+btn('Drucken / PDF','data-print="'+esc(d.id)+'"','ghost')+'</div>':'')+'</div>';
 }
 async function showVehicleImages(){
  for(const img of root.querySelectorAll('[data-vehicle-document]')){
