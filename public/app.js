@@ -1,9 +1,12 @@
 import {brand} from './brand.js';
+import {departmentWorkspace} from './departments.js?v=1';
 const base='https://hdjektqzwptbgktncygs.supabase.co', key='sb_publishable_R3d4bz4FQTMun8xmNaskZw_foKC2STJ';
 const storage='ps-company-session-'+brand.company;
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const states={submitted:'Eingereicht',in_review:'In Prüfung',approved:'Genehmigt',rejected:'Abgelehnt',completed:'Abgeschlossen'};
+const departmentUI=departmentWorkspace({db,esc,message});
+let departmentData={manager:false,departments:[]}, departmentView=0;
 let activeWorkspace='overview',characters=[], session=null,staff=false,properties=[],refreshing=null,companyRole={admin:false,staff:false,director:false};
 let activeRP='';try{activeRP=sessionStorage.getItem('psrp-active-'+brand.company)||''}catch{}
 function saveRP(v){activeRP=v;try{sessionStorage.setItem('psrp-active-'+brand.company,v)}catch{}}
@@ -50,6 +53,7 @@ async function loadProperties(){
 }
 for(const id of ['filter-transaction','filter-type','filter-search'])$(id)?.addEventListener('input',()=>renderProperties(properties));
 function renderLogin(){
+ departmentView++;departmentData={manager:false,departments:[]};$('department-outlet').replaceChildren();
  $('account').innerHTML='<div class="panel"><h3>Mit deinem Pacific Sights Konto anmelden</h3><p>Verwende dieselben Zugangsdaten wie im Government-Portal.</p><form id="login-form"><div class="form-grid"><label>E-Mail<input type="email" name="email" autocomplete="email" required></label><label>Passwort<input type="password" name="password" autocomplete="current-password" required></label></div><button class="button" type="submit">Anmelden</button> <a href="https://government.pacificsights.net/" class="text-action">Konto erstellen / Passwort verwalten ↗</a></form></div>';
  $('workspace').hidden=true;characters=[];fillCharacterOptions();$('requests').innerHTML='';$('staff').innerHTML='';$('company-admin').innerHTML='';companyRole={admin:false,staff:false,director:false};$('account-link').textContent='Kundenbereich';
  $('login-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter;busy(b,true);try{const f=new FormData(e.target);const v=await auth('token?grant_type=password',{email:f.get('email'),password:f.get('password')});save(v);await account();message('account-msg','Erfolgreich angemeldet.')}catch(err){message('account-msg',err.message,true)}finally{busy(b,false)}});
@@ -76,9 +80,19 @@ async function account(){
  try{const jwt=await token();const u=await auth('user',null,jwt);session.user=u;save(session);
  characters=await db('rpc/psrp_my_characters',{method:'POST',body:{}});if(!characters.some(c=>c.id===activeRP))saveRP(characters.length===1?characters[0].id:'');fillCharacterOptions();companyRole=await companyManagement('status');staff=companyRole.staff;
  $('account').innerHTML='<div class="panel account-top"><div><div class="eyebrow">ANGEMELDET'+(companyRole.admin?' · ADMINISTRATOR':companyRole.director?' · GESCHÄFTSFÜHRER':staff?' · MITARBEITER':'')+'</div><h3>Dein Kundenkonto</h3><p>'+esc(u.email||'Pacific Sights Konto')+'</p>'+ (companyRole.director?'<a class="text-action" href="https://government.pacificsights.net/#credentials/'+brand.company+'">Meinen Dienstausweis öffnen ↗</a>':'')+'</div><button class="button secondary" id="logout">Abmelden</button></div><div class="panel"><label>Aktiver RP-Charakter<select id="active-rp"><option value="">Kein Charakter ausgewählt</option>'+characters.map(c=>'<option value="'+esc(c.id)+'" '+(activeRP===c.id?'selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></label><p class="muted">Mitarbeiter- und Geschäftsführungsrechte gelten für den ausgewählten Charakter. Administratorrechte bleiben kontogebunden.</p></div>';
- $('active-rp').addEventListener('change',async e=>{saveRP(e.target.value);activeWorkspace='overview';await account()});
+ $('active-rp').addEventListener('change',async e=>{saveRP(e.target.value);activeWorkspace='overview';departmentView++;$('department-outlet').replaceChildren();$('department-outlet').hidden=true;await account()});
  $('account-link').textContent=companyRole.admin?'Administration':staff?'Mitarbeiterbereich':'Mein Konto';
  $('logout').addEventListener('click',async()=>{try{const jwt=await token();if(jwt)await fetch(base+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+jwt}})}catch{}save(null);staff=false;renderLogin();message('account-msg','Abgemeldet.');});
+ const requestedCharacter=activeRP;
+ departmentData={manager:false,departments:[]};
+ if(staff&&requestedCharacter){
+   try {
+     const next=await departmentUI.list(requestedCharacter);
+     if(!session||requestedCharacter!==activeRP)return;
+     departmentData=next;
+   }catch(error){if(session&&requestedCharacter===activeRP)message('account-msg',error.message,true);}
+ }
+ if(!session||requestedCharacter!==activeRP)return;
  $('workspace').hidden=false;setupWorkspace();await loadCompanyAdmin();await loadRequests();
  }catch(e){$('company-admin').innerHTML='';$('requests').innerHTML='';$('staff').innerHTML='';message('account-msg',e.message,true);if(!session||/Sitzung|Token|JWT|expired/i.test(e.message)){save(null);staff=false;renderLogin()}else{ $('account').innerHTML='<div class="panel"><p>Dein Konto konnte gerade nicht geladen werden.</p><button id="retry" class="button secondary">Erneut versuchen</button> <button id="reset-session" class="button secondary">Abmelden</button></div>';$('retry').onclick=account;$('reset-session').onclick=()=>{save(null);renderLogin()};}}
 }
@@ -117,14 +131,34 @@ function fillCharacterOptions(){
 function setupWorkspace(){
  const manager=companyRole.admin||companyRole.director;
  const groups=[['MEIN KONTO',[['overview','Übersicht'],['my-requests','Meine Anträge'],['contracts','Arbeitsverträge']]],...(staff?[['AKTENVERWALTUNG',[['requests','Kundenanfragen'],['customer','Kundenakten'],['operations',brand.company==='dynasty8'?'Immobilienakten':'Fahrzeug- & Auftragsakten'],...(brand.company==='dynasty8'?[['properties','Immobilienangebote']]:[])]],...(manager?[['PERSONAL & LEITUNG',[['applications','Bewerbungen'],['personnel','Personalakten'],['team','Team verwalten'],['ranks','Ränge verwalten'],...(companyRole.admin?[['administration','Geschäftsführung verwalten']]:[])]]]:[])]:[])];
- $('workspace-nav').innerHTML=groups.map(([label,items])=>'<strong>'+label+'</strong>'+items.map(([id,title])=>'<button type="button" data-workspace-tab="'+id+'">'+title+'</button>').join('')).join('');
+ if(departmentData.manager||departmentData.departments.length)groups.push(['ABTEILUNGEN',[
+   ...(departmentData.manager?[['departments','Abteilungen verwalten']]:[]),
+   ...departmentData.departments.map(d=>['department-'+d.id,d.name])
+ ]]);
+ $('workspace-nav').innerHTML=groups.map(([label,items])=>'<strong>'+label+'</strong>'+items.map(([id,title])=>'<button type="button" data-workspace-tab="'+id+'">'+esc(title)+'</button>').join('')).join('');
  $('workspace-nav').onclick=async e=>{const b=e.target.closest('[data-workspace-tab]');if(!b)return;try{await showWorkspace(b.dataset.workspaceTab,true)}catch(err){message('account-msg',err.message,true)}};
  if(!$('workspace-nav').querySelector('[data-workspace-tab="'+activeWorkspace+'"]'))activeWorkspace='overview';
 }
 async function showWorkspace(id,load=false){
  if(!$('workspace-nav')?.querySelector('[data-workspace-tab="'+id+'"]'))id='overview';activeWorkspace=id;
+ const outlet=$('department-outlet'), character=activeRP, view=++departmentView;
+ const department=departmentData.departments.find(d=>'department-'+d.id===id);
+ const isDepartment=id==='departments'||Boolean(department);
+ outlet.dataset.workspace=isDepartment?id:'';
+ outlet.replaceChildren();
+ const current=()=>Boolean(session)&&character===activeRP&&view===departmentView;
  $('workspace').querySelectorAll('[data-workspace]').forEach(el=>{el.hidden=el.dataset.workspace!==id});
  $('workspace-nav').querySelectorAll('[data-workspace-tab]').forEach(el=>{if(el.dataset.workspaceTab===id)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')});
+ if(id==='departments'){
+   departmentUI.management(outlet,character,async newId=>{
+     const next=await departmentUI.list(character);
+     if(!current())return;
+     departmentData=next;
+     setupWorkspace();
+     await showWorkspace('department-'+newId,true);
+     message('account-msg','Abteilung erstellt.');
+   },current);
+ }else if(department){await departmentUI.records(outlet,department,character,current);}
  if(load||['customer','operations','personnel','contracts','team','ranks'].includes(id)){
    if(id==='contracts')await loadCompanyContracts();
    if(id==='team'||id==='ranks')await loadTeamAdmin(id);
